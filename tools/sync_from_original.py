@@ -62,7 +62,7 @@ BODY_ADD = (PHONE_HINT +
             '<script src="./gl/coco-en.js?v=2"></script>\n'
             '<script src="./gl/tutor-voice.js?v=7"></script>\n'
             '<script src=\"./gl/lang.js?v=4\"></script>\n'
-            '<script src="./gl/tutor.js?v=6"></script>\n'
+            '<script src="./gl/tutor.js?v=7"></script>\n'
             '<!-- 게임 레벨: 이기면 Coco가 조금씩 빨라져요 (5세 · Level 1~6 · 저장된 레벨부터) -->\n'
             '<script src="./gl/speed.js?v=1"></script>\n'
             '<!-- MY BELLS: 모은 S로 종 색 열기 (시작 화면 오른쪽 위 종 버튼) -->\n'

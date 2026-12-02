@@ -5,6 +5,9 @@
 //  · 한 번에 한 명만: 종이 말할 땐 Coco 말풍선은 쉬고, 아이가 종을 치거나 카드를 넘기면 종은 바로 멈춰요
 //  · 진행: 종이 말하는 동안은 Coco가 기다려요 (Coco 반응 · 카드 넘기기를 잠시 멈췄다가 이어서)
 //  · 잘하면 물러나기: 처음 몇 장은 자세히(안내) → 반응만(가볍게) → 3번 연속 맞히면 말없이 끄덕(조용히) · 2번 연속 틀리면 다시 안내
+//  · 칭찬은 중요한 순간에만 (파닉스 게임 9개 공통, 사용자 2026-12-02 "게임 중간에 독려를 너무 많이 하는것도 학습에 방해가
+//    되는거 같아"): 판의 첫 성공 · 연속 3번째 성공마다(그 뒤 다시 0부터) · 판 끝(win · lose). 다른 성공은 종소리 · 낱말 ·
+//    끄덕임만. 틀리면 · 놓치면 · Coco가 먼저 치면 다시 0부터 (아래 praise). Coco의 '와, 빠르다!'(So fast!)도 같은 때만
 // 원래 게임 코드(src/main.js)는 고치지 않고, 그 함수들(flip · hitBell · end · reset …)을 감싸서 끼어들어요.
 // 끄기: 주소 뒤에 ?tutor=off · 말소리: gl/tutor-voice.js (tools/build_tutor_voice.py)
 (() => {
@@ -21,7 +24,7 @@
 
   // ── 얼마나 도와줄지
   const session = { games: 0 };
-  const fresh = () => ({ cards: 0, guidedP: 0, guidedS: 0, streak: 0, errRun: 0, boost: 0, said: {}, listenS: 0, missed: 0, praise: 0 });
+  const fresh = () => ({ cards: 0, guidedP: 0, guidedS: 0, streak: 0, errRun: 0, boost: 0, said: {}, listenS: 0, missed: 0, praise: 0, pHad: false, pRun: 0 });
   let G = fresh();
   function phase() {
     if (G.boost > 0) return 'guide';                                                        // 2번 연속 틀리면 다시 안내
@@ -30,6 +33,12 @@
     return 'light';
   }
   const checkBoost = () => { if (G.errRun >= 2) { G.boost = 2; G.errRun = 0; G.streak = 0; note('boost', 2); } };
+  // ── 칭찬하는 때 (공통 규칙): 이 판의 첫 성공 → 칭찬, 그 뒤 연속 성공이 3이 되면 칭찬하고 다시 0부터. 놓침 · 틀림은 0으로
+  const praise = {
+    next: () => !G.pHad || G.pRun + 1 >= 3,                 // 다음 성공이 칭찬받을 차례인지 (세지 않고 보기만)
+    success() { if (!G.pHad) { G.pHad = true; G.pRun = 1; return true; } if (++G.pRun >= 3) { G.pRun = 0; return true; } return false; },
+    miss() { G.pRun = 0; },
+  };
 
   // ── 말소리 (main.js의 소리 장치 · 소리 크기를 함께 써요)
   const bufs = new Map();
@@ -459,6 +468,7 @@
     }
     if (!onGame() || over) return flip0.apply(this, arguments);
     const prev = cur;
+    if (i === turn && prev && prev.p && !prev.done && !prev.pMissed) { prev.pMissed = true; praise.miss(); }   // 아무도 안 친 여럿 카드
     // 여럿 카드를 안내하는 중인데 종 대신 카드를 넘기려 하면: 막고 "Wait! Ring the bell first!"
     if (i === ME && i === turn && guiding && guiding.card === prev && prev && prev.p && !prev.done) {
       if (!guiding.waited) { guiding.waited = true; stopLine('wait'); sayLine('waitRing', { act: 'hop', gaze: 'pile', front: true, maxWait: 1500 }); }
@@ -520,11 +530,17 @@
     if (over) return;                                       // 마지막 S면 end()에서 (이겼다 · 졌다)
     if (who === ME) {
       G.streak++; G.errRun = 0;
-      if (phase() === 'quiet' && !guided) { gesture('nod'); note('quiet', 'nod'); return; }
-      const id = P[ME].score === 2 && !G.said.oneMore ? (G.said.oneMore = 1, 'oneMore') : ['yes1', 'yes2', 'yes3', 'yes4'][G.praise++ % 4];
-      lineThenRelease(id, 'praise', { act: 'nod', gaze: 'me', eyes: 'closed' });
+      const loud = praise.success();
+      // "One more!" (한 개 더 모으면 이겨요 · 한 판에 한 번): 칭찬이 아닌 알림이라 전처럼 — 조용한 단계엔 안 함
+      if (P[ME].score === 2 && !G.said.oneMore && (phase() !== 'quiet' || guided)) {
+        G.said.oneMore = 1;
+        lineThenRelease('oneMore', 'praise', { act: 'nod', gaze: 'me', eyes: 'closed' });
+        return;
+      }
+      if (!loud) { gesture('nod'); note('quiet', 'nod'); return; }   // 칭찬할 때가 아니면 말없이 끄덕
+      lineThenRelease(['yes1', 'yes2', 'yes3', 'yes4'][G.praise++ % 4], 'praise', { act: 'nod', gaze: 'me', eyes: 'closed' });
     } else {
-      G.streak = 0;
+      G.streak = 0; praise.miss();
       let id = null;
       if (P[CPU].score === 2 && !G.said.careful) { G.said.careful = 1; id = 'careful'; }
       else if (phase() !== 'quiet' && G.listenS < 2) { G.listenS++; id = 'listenS'; }
@@ -534,7 +550,7 @@
   }
   function onWrong(who, card) {
     if (who === ME) {
-      G.streak = 0; G.errRun++; checkBoost();
+      G.streak = 0; G.errRun++; checkBoost(); praise.miss();
       if (guiding && guiding.card === card) endGuide('wrong');
       lineThenRelease('oops', 'oops', { act: 'shake', gaze: 'pile', mouth: 'o' });
     } else if (!G.said.cocoOops) {
@@ -573,6 +589,8 @@
   const cocoSay0 = window.cocoSay;
   window.cocoSay = function (text) {
     if (speaking && !speaking.item.keepCoco) { note('coco-skip', text); return; }
+    // 아이가 맞게 쳤을 때 Coco의 '와, 빠르다!'는 칭찬이라 칭찬할 때만 (main.js가 이 말을 한 다음에 onRight가 세요)
+    if (text === '와, 빠르다!' && onGame() && !over && !praise.next()) { note('coco-skip', text); return; }
     return cocoSay0.apply(this, arguments);
   };
 
